@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="pillowfort:mobile-ready" content="any">
+  <title>Phantom's Gambit</title>
+  <style>
+    @font-face {
+      font-family: 'Spectral';
+      src: url('assets/fonts/Spectral-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Spectral';
+      src: url('assets/fonts/Spectral-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'SpaceMono';
+      src: url('assets/fonts/SpaceMono-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #080608;
+      color: #e8ddd2;
+      font-family: 'Spectral', Georgia, serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* Horror screen-space overlays (blood vignette, static flicker, heartbeat) */
+    #horror-fx {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.25s ease;
+    }
+    #blood-vignette {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, rgba(120,0,0,0) 38%, rgba(135,8,8,0.88) 100%);
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+    #dark-vignette {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0) 48%, rgba(4,2,6,0.78) 100%);
+      opacity: 0.72;
+    }
+    #muzzle-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 42%, rgba(255,235,190,0.95), rgba(255,110,20,0.5) 45%, rgba(160,0,0,0.3) 100%);
+      opacity: 0;
+    }
+
+    /* Main HUD container */
+    #hud-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+    #hud-root.hidden {
+      display: none;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* Leave top-left clear on narrow phones for host Play menu */
+    .hud-top-left {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .hud-top-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .hud-top-right {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .plate {
+      background: rgba(12, 9, 13, 0.80);
+      border: 1px solid rgba(158, 122, 92, 0.34);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 224, 190, 0.08);
+      backdrop-filter: blur(4px);
+      border-radius: 6px;
+    }
+
+    #turn-badge {
+      padding: 6px 14px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f0dfc8;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+      white-space: nowrap;
+      transition: border-color 0.25s, color 0.25s, background 0.25s;
+    }
+    #turn-badge.danger {
+      border-color: rgba(215, 42, 42, 0.85);
+      background: rgba(58, 8, 12, 0.88);
+      color: #ffb0b0;
+    }
+
+    #wicked-banner {
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #ff9a9a;
+      background: rgba(74, 8, 12, 0.90);
+      border: 1px solid rgba(220, 48, 48, 0.72);
+      border-radius: 5px;
+      text-align: center;
+      max-width: min(440px, 72vw);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #wicked-banner.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .clocks-box {
+      display: flex;
+      gap: 6px;
+      padding: 6px 10px;
+      font-family: 'SpaceMono', monospace;
+    }
+    .clock-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 60px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+    }
+    .clock-item.active {
+      background: rgba(168, 118, 62, 0.22);
+      border-color: rgba(226, 174, 108, 0.55);
+    }
+    .clock-item.low-time {
+      background: rgba(160, 18, 18, 0.32);
+      border-color: rgba(240, 64, 64, 0.75);
+    }
+    .clock-label {
+      font-family: 'Spectral', serif;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #b5a392;
+    }
+    .clock-val {
+      font-size: 16px;
+      font-weight: 700;
+      color: #f3e4d2;
+    }
+    .clock-item.low-time .clock-val {
+      color: #ff6e6e;
+    }
+
+    .hud-btn-group {
+      display: flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .hud-btn {
+      min-width: 40px;
+      min-height: 40px;
+      padding: 6px 10px;
+      background: rgba(16, 12, 18, 0.84);
+      border: 1px solid rgba(162, 128, 96, 0.42);
+      border-radius: 6px;
+      color: #e9d9c8;
+      font-family: 'Spectral', serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    .hud-btn:hover {
+      background: rgba(44, 24, 28, 0.92);
+      border-color: rgba(218, 165, 116, 0.75);
+    }
+    .hud-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Bottom HUD: Chat/Whisper log & Host Subtitle */
+    .hud-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+    }
+
+    #chat-panel {
+      width: min(290px, 34vw);
+      max-height: 158px;
+      display: flex;
+      flex-direction: column;
+      pointer-events: auto;
+      overflow: hidden;
+    }
+    #chat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(158, 122, 92, 0.24);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #b79f8b;
+    }
+    #chat-toggle {
+      background: none;
+      border: none;
+      color: #c8b29d;
+      font-family: 'Spectral', serif;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+    #chat-log {
+      padding: 6px 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 13px;
+      line-height: 1.3;
+      max-height: 124px;
+    }
+    #chat-panel.collapsed #chat-log {
+      display: none;
+    }
+    .chat-line {
+      color: #d7cabd;
+      word-wrap: break-word;
+    }
+    .chat-line.host {
+      color: #e8b0a8;
+      font-style: italic;
+    }
+    .chat-line.panic {
+      color: #ff5858;
+      font-family: 'SpaceMono', monospace;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+    }
+    .chat-line.move {
+      color: #b8a998;
+      font-family: 'SpaceMono', monospace;
+      font-size: 11px;
+    }
+
+    /* Antagonist Horror Typewriter Dialogue (positioned left or right of Levy) */
+    @keyframes host-block-shake {
+      0%   { transform: translate(0px, 0px) rotate(0deg); }
+      20%  { transform: translate(-1.6px, 1.1px) rotate(-0.35deg); }
+      40%  { transform: translate(1.6px, -1.1px) rotate(0.32deg); }
+      60%  { transform: translate(-1.1px, -1.5px) rotate(-0.25deg); }
+      80%  { transform: translate(1.2px, 1.4px) rotate(0.35deg); }
+      100% { transform: translate(0px, 0px) rotate(0deg); }
+    }
+    @keyframes char-jitter-a {
+      0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+      25%      { transform: translate(-0.8px, 1.1px) rotate(-0.9deg); }
+      50%      { transform: translate(0.9px, -0.8px) rotate(0.7deg); }
+      75%      { transform: translate(-0.6px, -1.0px) rotate(-0.6deg); }
+    }
+    @keyframes char-jitter-b {
+      0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+      25%      { transform: translate(0.9px, 0.8px) rotate(0.8deg); }
+      50%      { transform: translate(-0.9px, -1.1px) rotate(-0.8deg); }
+      75%      { transform: translate(0.6px, -0.6px) rotate(0.6deg); }
+    }
+    @keyframes char-stamp {
+      0%   { opacity: 0; filter: brightness(2.2); }
+      100% { opacity: 1; filter: brightness(1); }
+    }
+    @keyframes tw-cursor-blink {
+      0%, 49%   { opacity: 0.95; }
+      50%, 100% { opacity: 0.1; }
+    }
+
+    #host-subtitle {
+      position: fixed;
+      top: clamp(78px, 14vh, 132px);
+      width: min(34vw, 440px);
+      max-width: min(34vw, 440px);
+      padding: 12px 16px;
+      pointer-events: none;
+      z-index: 12;
+      font-family: 'SpaceMono', 'Courier New', monospace;
+      font-size: clamp(21px, 2.45vw, 33px);
+      font-weight: 700;
+      line-height: 1.24;
+      letter-spacing: 0.03em;
+      color: #eb1c26;
+      text-align: left;
+      overflow-wrap: break-word;
+      word-break: break-word;
+      background: radial-gradient(ellipse at center, rgba(6, 2, 4, 0.58) 0%, rgba(6, 2, 4, 0) 76%);
+      text-shadow:
+        0 2px 3px rgba(0, 0, 0, 0.98),
+        0 0 10px rgba(0, 0, 0, 0.96),
+        0 0 18px rgba(190, 12, 20, 0.78),
+        0 0 34px rgba(120, 0, 10, 0.55);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.22s ease;
+    }
+    #host-subtitle.side-left {
+      left: clamp(18px, 3.8vw, 56px);
+      right: auto;
+    }
+    #host-subtitle.side-right {
+      right: clamp(18px, 3.8vw, 56px);
+      left: auto;
+    }
+    #host-subtitle.visible {
+      opacity: 1;
+      visibility: visible;
+      animation: host-block-shake 0.34s steps(2, end) infinite;
+    }
+    .tw-word {
+      display: inline-block;
+      white-space: nowrap;
+    }
+    .tw-word.breakable {
+      display: inline;
+      white-space: normal;
+    }
+    .tw-char {
+      display: inline-block;
+      animation:
+        char-stamp 0.09s ease-out both,
+        char-jitter-a 0.28s steps(2, end) var(--jd, 0s) infinite;
+    }
+    .tw-char.alt {
+      animation:
+        char-stamp 0.09s ease-out both,
+        char-jitter-b 0.31s steps(2, end) var(--jd, 0s) infinite;
+    }
+    .tw-cursor {
+      display: inline-block;
+      width: 0;
+      overflow: visible;
+      margin-left: 2px;
+      color: #ff2a34;
+      text-shadow: 0 0 12px rgba(255, 24, 34, 0.95);
+      animation: tw-cursor-blink 0.55s steps(1, end) infinite;
+    }
+    .tw-cursor.done {
+      opacity: 0;
+      animation: none;
+    }
+
+    #captured-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      min-width: 110px;
+    }
+    .captured-row {
+      padding: 4px 10px;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      color: #e4d4c3;
+      min-height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .captured-row span.cap-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9e8a78;
+      margin-right: 4px;
+    }
+
+    /* Title Overlay */
+    #title-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at center, rgba(16, 6, 10, 0.36) 0%, rgba(5, 3, 6, 0.84) 100%);
+      transition: opacity 0.45s ease;
+    }
+    #title-overlay.hidden {
+      display: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .title-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 28px 34px;
+      max-width: min(460px, 92vw);
+      text-align: center;
+      background: rgba(12, 8, 12, 0.86);
+      border: 1px solid rgba(182, 124, 86, 0.45);
+      border-radius: 10px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85), 0 0 40px rgba(130, 18, 18, 0.25);
+    }
+    .title-eyebrow {
+      font-size: 12px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: #c8645a;
+      font-weight: 700;
+    }
+    .title-heading {
+      font-size: clamp(32px, 6vw, 48px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      line-height: 1.05;
+      color: #f4e6d6;
+      text-shadow: 0 4px 18px rgba(180, 24, 24, 0.45);
+    }
+    .title-desc {
+      font-size: 15px;
+      line-height: 1.5;
+      color: #c8b8a8;
+    }
+    .diff-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      justify-content: center;
+    }
+    .diff-btn {
+      flex: 1;
+      min-height: 44px;
+      padding: 8px 14px;
+      background: rgba(24, 18, 24, 0.9);
+      border: 1px solid rgba(154, 124, 98, 0.38);
+      border-radius: 6px;
+      color: #d6c4b2;
+      font-family: 'Spectral', serif;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .diff-btn.selected {
+      background: rgba(112, 20, 24, 0.85);
+      border-color: rgba(235, 92, 82, 0.85);
+      color: #fff0ea;
+    }
+    #start-btn {
+      width: 100%;
+      min-height: 50px;
+      padding: 12px 24px;
+      background: linear-gradient(180deg, #8e1c1e 0%, #5b0f12 100%);
+      border: 1px solid rgba(238, 126, 108, 0.65);
+      border-radius: 7px;
+      color: #fff4ec;
+      font-family: 'Spectral', serif;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 6px 22px rgba(140, 16, 16, 0.5);
+      transition: transform 0.12s, filter 0.18s;
+    }
+    #start-btn:hover:not(:disabled) {
+      filter: brightness(1.14);
+      transform: translateY(-1px);
+    }
+    #start-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+    .controls-hint {
+      font-size: 13px;
+      color: #9e8c7e;
+    }
+
+    /* Promotion Modal */
+    #promo-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 3, 7, 0.72);
+    }
+    #promo-modal.visible {
+      display: flex;
+    }
+    .promo-card {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .promo-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #f2dfc8;
+    }
+    .promo-grid {
+      display: flex;
+      gap: 10px;
+    }
+    .promo-choice {
+      min-width: 68px;
+      min-height: 68px;
+      padding: 10px;
+      background: rgba(28, 20, 26, 0.94);
+      border: 1px solid rgba(196, 150, 104, 0.5);
+      border-radius: 8px;
+      color: #f6e7d4;
+      font-family: 'Spectral', serif;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .promo-choice:hover {
+      background: rgba(110, 24, 26, 0.9);
+      border-color: #ef9c82;
+    }
+    .promo-sym {
+      font-size: 26px;
+      line-height: 1;
+    }
+
+    /* Game Over Overlay */
+    #gameover-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at center, rgba(72, 4, 8, 0.55) 0%, rgba(6, 2, 4, 0.94) 100%);
+    }
+    #gameover-overlay.visible {
+      display: flex;
+    }
+    #gameover-overlay.victory {
+      background: radial-gradient(ellipse at center, rgba(46, 36, 20, 0.48) 0%, rgba(8, 6, 10, 0.92) 100%);
+    }
+    .gameover-card {
+      padding: 30px 36px;
+      max-width: min(440px, 92vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+    #gameover-title {
+      font-size: clamp(32px, 6vw, 46px);
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: #ff6262;
+      text-shadow: 0 4px 22px rgba(210, 18, 18, 0.65);
+    }
+    #gameover-overlay.victory #gameover-title {
+      color: #f4d694;
+      text-shadow: 0 4px 22px rgba(220, 168, 62, 0.5);
+    }
+    #gameover-reason {
+      font-size: 16px;
+      color: #e4d4c6;
+      line-height: 1.45;
+    }
+    #gameover-stats {
+      font-family: 'SpaceMono', monospace;
+      font-size: 13px;
+      color: #bca998;
+      padding: 8px 14px;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 5px;
+    }
+    #restart-btn {
+      margin-top: 6px;
+      min-width: 190px;
+      min-height: 48px;
+      padding: 12px 24px;
+      background: linear-gradient(180deg, #8e1c1e 0%, #5b0f12 100%);
+      border: 1px solid rgba(238, 126, 108, 0.65);
+      border-radius: 7px;
+      color: #fff4ec;
+      font-family: 'Spectral', serif;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    #restart-btn:hover {
+      filter: brightness(1.15);
+    }
+
+    /* Responsive adjustments for mobile portrait & narrow landscape */
+    @media (max-width: 720px) {
+      #hud-root {
+        padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      }
+      .hud-top {
+        padding-left: 48px; /* clear host Play menu top-left */
+      }
+      #turn-badge {
+        font-size: 13px;
+        padding: 5px 10px;
+      }
+      .clock-item {
+        min-width: 50px;
+        padding: 2px 4px;
+      }
+      .clock-val {
+        font-size: 14px;
+      }
+      .hud-btn {
+        min-width: 44px;
+        min-height: 44px;
+        font-size: 12px;
+        padding: 6px 8px;
+      }
+      #chat-panel {
+        width: min(210px, 52vw);
+        max-height: 120px;
+      }
+      #captured-bar {
+        display: none;
+      }
+      #host-subtitle {
+        top: clamp(72px, 11vh, 104px);
+        width: min(37vw, 240px);
+        max-width: min(37vw, 240px);
+        font-size: clamp(16px, 3.8vw, 22px);
+        line-height: 1.2;
+        padding: 6px 8px;
+      }
+      #host-subtitle.side-left {
+        left: 10px;
+      }
+      #host-subtitle.side-right {
+        right: 10px;
+      }
+    }
+
+    @media (max-height: 460px) {
+      .title-card {
+        padding: 16px 22px;
+        gap: 10px;
+      }
+      .title-desc {
+        font-size: 13px;
+      }
+      #chat-panel {
+        max-height: 92px;
+      }
+      #host-subtitle {
+        top: 64px;
+        width: min(34vw, 310px);
+        max-width: min(34vw, 310px);
+        font-size: clamp(16px, 2.3vw, 22px);
+        line-height: 1.18;
+        padding: 6px 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="horror-fx">
+    <div id="dark-vignette"></div>
+    <div id="blood-vignette"></div>
+    <div id="muzzle-flash"></div>
+  </div>
+
+  <div id="hud-root" class="hidden">
+    <div class="hud-top">
+      <div class="hud-top-left"></div>
+      <div class="hud-top-center">
+        <div id="turn-badge" class="plate">Your Turn</div>
+        <div id="wicked-banner"></div>
+      </div>
+      <div class="hud-top-right">
+        <div class="clocks-box plate">
+          <div id="clock-black" class="clock-item">
+            <span class="clock-label">Host</span>
+            <span class="clock-val" id="clock-black-val">02:30</span>
+          </div>
+          <div id="clock-white" class="clock-item active">
+            <span class="clock-label">You</span>
+            <span class="clock-val" id="clock-white-val">02:30</span>
+          </div>
+        </div>
+        <div class="hud-btn-group">
+          <button id="btn-cam" class="hud-btn" title="Toggle Board View">View</button>
+          <button id="btn-mute" class="hud-btn" title="Toggle Sound">SFX</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="host-subtitle" class="side-left" aria-live="polite">
+      <span id="host-subtitle-text"></span><span id="host-subtitle-cursor" class="tw-cursor done">▌</span>
+    </div>
+
+    <div class="hud-bottom">
+      <div id="chat-panel" class="plate">
+        <div id="chat-header">
+          <span>Whispers &amp; Log</span>
+          <button id="chat-toggle" type="button">Hide</button>
+        </div>
+        <div id="chat-log"></div>
+      </div>
+
+      <div id="captured-bar">
+        <div id="cap-by-player" class="captured-row plate">
+          <span class="cap-label">Taken</span>
+          <span id="cap-by-player-icons">—</span>
+        </div>
+        <div id="cap-by-host" class="captured-row plate">
+          <span class="cap-label">Lost</span>
+          <span id="cap-by-host-icons">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="title-overlay">
+    <div class="title-card">
+      <div class="title-eyebrow">A Cold-Lit Match of Blood &amp; Wood</div>
+      <h1 class="title-heading">PHANTOM'S GAMBIT</h1>
+      <p class="title-desc">
+        He invited you to the table. Every piece you lose invokes a wicked rule.
+        Outplay the phantom before your clock bleeds dry—or face the barrel at checkmate.
+      </p>
+      <div class="diff-row">
+        <button id="diff-standard" class="diff-btn selected" type="button">Standard Bot</button>
+        <button id="diff-ruthless" class="diff-btn" type="button">Ruthless Bot</button>
+      </div>
+      <button id="start-btn" type="button" data-gate="loading" disabled>Powering Bulbs...</button>
+      <div class="controls-hint" id="controls-hint">Click a piece to select, click a square to move. Right-drag to look around.</div>
+    </div>
+  </div>
+
+  <div id="promo-modal">
+    <div class="promo-card plate">
+      <div class="promo-title">Promote Pawn</div>
+      <div class="promo-grid">
+        <button class="promo-choice" data-piece="q" type="button"><span class="promo-sym">♕</span>Queen</button>
+        <button class="promo-choice" data-piece="r" type="button"><span class="promo-sym">♖</span>Rook</button>
+        <button class="promo-choice" data-piece="b" type="button"><span class="promo-sym">♗</span>Bishop</button>
+        <button class="promo-choice" data-piece="n" type="button"><span class="promo-sym">♘</span>Knight</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameover-overlay">
+    <div class="gameover-card plate">
+      <h2 id="gameover-title">CHECKMATE</h2>
+      <p id="gameover-reason">The phantom raises the revolver...</p>
+      <div id="gameover-stats">Moves: 0 | Captured: 0</div>
+      <button id="restart-btn" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <!-- Classic, self-contained bundle: runs from a local server or by double-clicking this file. -->
+  <script src="dist/bundle.js"></script>
+</body>
+</html>
