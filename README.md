@@ -8,7 +8,7 @@ Double-click `index.html`. No install, build step, or local server is required.
 
 ## Controls
 
-- **Move:** Click one of your pieces, then click a highlighted square.
+- **Move:** Left-click one of your pieces, then left-click a highlighted square.
 - **Look around:** Right-click drag, or hold `Q` / `E` / arrow keys.
 - **View:** Click **View** or press `V`.
 - **Mute:** Click **SFX** or press `M`.

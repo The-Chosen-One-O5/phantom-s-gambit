@@ -68,7 +68,7 @@ export class HudController {
   constructor(callbacks: HudCallbacks) {
     // Coarse-pointer copy for touch devices
     if (window.matchMedia('(pointer: coarse)').matches) {
-      this.controlsHint.textContent = 'Tap a piece to select, then tap a highlighted square to move.';
+      this.controlsHint.textContent = 'Tap to move pieces. Drag to look around.';
     }
 
     this.diffStdBtn.addEventListener('click', () => {
@@ -121,7 +121,7 @@ export class HudController {
 
   public markReady(isMuted: boolean): void {
     this.startBtn.disabled = false;
-    this.startBtn.textContent = 'Sit at the Table';
+    this.startBtn.textContent = 'TAKE A SEAT';
     this.startBtn.setAttribute('data-gate', 'ready');
     this.btnMute.textContent = isMuted ? 'Muted' : 'SFX';
   }

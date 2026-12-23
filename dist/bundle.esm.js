@@ -4682,7 +4682,7 @@ var HudController = class {
   promoResolver = null;
   constructor(callbacks) {
     if (window.matchMedia("(pointer: coarse)").matches) {
-      this.controlsHint.textContent = "Tap a piece to select, then tap a highlighted square to move.";
+      this.controlsHint.textContent = "Tap to move pieces. Drag to look around.";
     }
     this.diffStdBtn.addEventListener("click", () => {
       this.selectedDifficulty = "standard";
@@ -4727,7 +4727,7 @@ var HudController = class {
   }
   markReady(isMuted) {
     this.startBtn.disabled = false;
-    this.startBtn.textContent = "Sit at the Table";
+    this.startBtn.textContent = "TAKE A SEAT";
     this.startBtn.setAttribute("data-gate", "ready");
     this.btnMute.textContent = isMuted ? "Muted" : "SFX";
   }
